@@ -1,0 +1,69 @@
+"""Parse individual Set-Cookie header values without HTTP access."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+_COOKIE_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+
+def parse_set_cookie(line: str) -> dict[str, object]:
+    parts = line.strip().split(";")
+    if not parts or "=" not in parts[0]:
+        raise ValueError("cookie pair must contain name=value")
+    name, value = parts[0].split("=", 1)
+    name = name.strip()
+    value = value.strip()
+    if not _COOKIE_NAME.fullmatch(name):
+        raise ValueError(f"invalid cookie name {name!r}")
+    attributes: list[dict[str, object]] = []
+    for part in parts[1:]:
+        part = part.strip()
+        if not part:
+            continue
+        attribute_name, separator, attribute_value = part.partition("=")
+        attribute_name = attribute_name.strip()
+        if not _COOKIE_NAME.fullmatch(attribute_name):
+            raise ValueError(f"invalid cookie attribute name {attribute_name!r}")
+        attributes.append({
+            "name": attribute_name,
+            "lowerName": attribute_name.lower(),
+            "value": attribute_value.strip() if separator else None,
+            "flag": not bool(separator),
+        })
+    return {"name": name, "value": value, "attributes": attributes}
+
+
+def parse_lines(text: str) -> list[dict[str, object]]:
+    results = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            results.append(parse_set_cookie(line))
+        except ValueError as exc:
+            raise ValueError(f"line {number}: {exc}") from exc
+    return results
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Parse saved Set-Cookie values; no network requests are made.")
+    parser.add_argument("source", help="UTF-8 file with one Set-Cookie value per line, or - for stdin")
+    args = parser.parse_args(argv)
+    try:
+        text = sys.stdin.read() if args.source == "-" else Path(args.source).read_text(encoding="utf-8-sig")
+        result = parse_lines(text)
+    except (OSError, UnicodeError, ValueError) as exc:
+        print(f"http-cookie-parser: {exc}", file=sys.stderr)
+        return 2
+    json.dump(result, sys.stdout, ensure_ascii=True, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

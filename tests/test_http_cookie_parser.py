@@ -1,0 +1,47 @@
+import unittest
+
+from http_cookie_parser import parse_lines, parse_set_cookie
+
+
+class CookieTests(unittest.TestCase):
+    def test_basic_cookie(self):
+        self.assertEqual(parse_set_cookie("session=abc")["value"], "abc")
+
+    def test_expires_comma_preserved(self):
+        result = parse_set_cookie("id=x; Expires=Wed, 21 Oct 2030 07:28:00 GMT")
+        self.assertEqual(result["attributes"][0]["value"], "Wed, 21 Oct 2030 07:28:00 GMT")
+
+    def test_attributes_case_normalized_but_spelling_preserved(self):
+        attr = parse_set_cookie("a=b; SameSite=Lax")["attributes"][0]
+        self.assertEqual((attr["name"], attr["lowerName"], attr["value"]), ("SameSite", "samesite", "Lax"))
+
+    def test_flag_attributes(self):
+        attrs = parse_set_cookie("a=b; Secure; HttpOnly")["attributes"]
+        self.assertTrue(all(attr["flag"] for attr in attrs))
+
+    def test_duplicate_attributes_preserved(self):
+        attrs = parse_set_cookie("a=b; Path=/one; Path=/two")["attributes"]
+        self.assertEqual([attr["value"] for attr in attrs], ["/one", "/two"])
+
+    def test_quotes_in_value_preserved(self):
+        self.assertEqual(parse_set_cookie('a="hello world"')["value"], '"hello world"')
+
+    def test_missing_pair_fails(self):
+        with self.assertRaisesRegex(ValueError, "name=value"):
+            parse_set_cookie("Secure")
+
+    def test_invalid_cookie_name_fails(self):
+        with self.assertRaisesRegex(ValueError, "invalid cookie name"):
+            parse_set_cookie("bad name=x")
+
+    def test_line_numbers_in_bulk_error(self):
+        with self.assertRaisesRegex(ValueError, "line 2"):
+            parse_lines("a=b\nnot-a-pair")
+
+    def test_multiple_lines_are_distinct_cookies(self):
+        result = parse_lines("a=1; Expires=Wed, 21 Oct 2030 07:28:00 GMT\nb=2; Secure\n")
+        self.assertEqual([cookie["name"] for cookie in result], ["a", "b"])
+
+
+if __name__ == "__main__":
+    unittest.main()
