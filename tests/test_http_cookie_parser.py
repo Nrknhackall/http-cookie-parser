@@ -1,6 +1,12 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from http_cookie_parser import parse_lines, parse_set_cookie
+from http_cookie_parser import main, parse_lines, parse_set_cookie
 
 
 class CookieTests(unittest.TestCase):
@@ -61,6 +67,24 @@ class CookieTests(unittest.TestCase):
     def test_multiple_lines_are_distinct_cookies(self):
         result = parse_lines("a=1; Expires=Wed, 21 Oct 2030 07:28:00 GMT\nb=2; Secure\n")
         self.assertEqual([cookie["name"] for cookie in result], ["a", "b"])
+
+    def test_stdin_accepts_the_same_utf8_bom_as_file_input(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "cookies.txt"
+            source.write_bytes(b"\xef\xbb\xbfname=value\n")
+
+            file_output = io.StringIO()
+            with contextlib.redirect_stdout(file_output):
+                file_status = main([str(source)])
+
+            stdin_output = io.StringIO()
+            with patch("sys.stdin", io.StringIO("\ufeffname=value\n")), \
+                    contextlib.redirect_stdout(stdin_output):
+                stdin_status = main(["-"])
+
+        self.assertEqual(stdin_status, file_status)
+        self.assertEqual(json.loads(stdin_output.getvalue()), json.loads(file_output.getvalue()))
+        self.assertEqual(json.loads(stdin_output.getvalue())[0]["name"], "name")
 
 
 if __name__ == "__main__":
