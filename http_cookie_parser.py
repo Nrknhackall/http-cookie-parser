@@ -14,29 +14,29 @@ _COOKIE_VALUE = re.compile(rf"^(?:[{_COOKIE_OCTETS}]*|\"[{_COOKIE_OCTETS}]*\")$"
 
 
 def parse_set_cookie(line: str) -> dict[str, object]:
-    parts = line.strip().split(";")
+    parts = line.strip(" \t").split(";")
     if not parts or "=" not in parts[0]:
         raise ValueError("cookie pair must contain name=value")
     name, value = parts[0].split("=", 1)
-    name = name.strip()
-    value = value.strip()
+    name = name.strip(" \t")
+    value = value.strip(" \t")
     if not _COOKIE_NAME.fullmatch(name):
         raise ValueError(f"invalid cookie name {name!r}")
     if not _COOKIE_VALUE.fullmatch(value):
         raise ValueError("invalid cookie value")
     attributes: list[dict[str, object]] = []
     for part in parts[1:]:
-        part = part.strip()
+        part = part.strip(" \t")
         if not part:
             continue
         attribute_name, separator, attribute_value = part.partition("=")
-        attribute_name = attribute_name.strip()
+        attribute_name = attribute_name.strip(" \t")
         if not _COOKIE_NAME.fullmatch(attribute_name):
             raise ValueError(f"invalid cookie attribute name {attribute_name!r}")
         attributes.append({
             "name": attribute_name,
             "lowerName": attribute_name.lower(),
-            "value": attribute_value.strip() if separator else None,
+            "value": attribute_value.strip(" \t") if separator else None,
             "flag": not bool(separator),
         })
     return {"name": name, "value": value, "attributes": attributes}
@@ -44,8 +44,11 @@ def parse_set_cookie(line: str) -> dict[str, object]:
 
 def parse_lines(text: str) -> list[dict[str, object]]:
     results = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
+    # HTTP field lines end at CRLF (or a single CR/LF in captured text files).
+    # str.splitlines() also treats Unicode separators such as U+2028 as boundaries,
+    # which can turn one malformed field value into multiple apparently valid cookies.
+    for number, line in enumerate(re.split(r"\r\n|\r|\n", text), start=1):
+        if not line.strip(" \t"):
             continue
         try:
             results.append(parse_set_cookie(line))
