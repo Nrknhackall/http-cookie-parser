@@ -68,6 +68,22 @@ class CookieTests(unittest.TestCase):
         result = parse_lines("a=1; Expires=Wed, 21 Oct 2030 07:28:00 GMT\nb=2; Secure\n")
         self.assertEqual([cookie["name"] for cookie in result], ["a", "b"])
 
+    def test_crlf_and_cr_are_supported_line_endings(self):
+        result = parse_lines("a=1\r\nb=2\rc=3")
+        self.assertEqual([cookie["name"] for cookie in result], ["a", "b", "c"])
+
+    def test_unicode_line_separators_do_not_split_cookie_values(self):
+        for separator in ("\u0085", "\u2028", "\u2029"):
+            with self.subTest(separator=hex(ord(separator))):
+                with self.assertRaisesRegex(ValueError, "line 1: invalid cookie value"):
+                    parse_lines("a=1" + separator + "b=2")
+
+    def test_unicode_whitespace_is_not_trimmed_from_cookie_lines(self):
+        for value in ("\u2028a=1", "a=1\u2028"):
+            with self.subTest(value=repr(value)):
+                with self.assertRaises(ValueError):
+                    parse_lines(value)
+
     def test_stdin_accepts_the_same_utf8_bom_as_file_input(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "cookies.txt"
