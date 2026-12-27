@@ -14,7 +14,7 @@ py http_cookie_parser.py saved-set-cookie-values.txt
 Get-Content saved-set-cookie-values.txt -Raw | py http_cookie_parser.py -
 ```
 
-Provide the value after the `Set-Cookie:` field name, one cookie per line. Attribute names are reported with original spelling and a lowercase comparison form. Invalid lines return exit code `2` and include their line number.
+Provide the value after the `Set-Cookie:` field name, one cookie per line. Cookie values are checked against RFC 6265's allowed octets, including quoted values. Attribute names are reported with original spelling and a lowercase comparison form. Invalid lines return exit code `2` and include their line number.
 
 ## Tests
 
