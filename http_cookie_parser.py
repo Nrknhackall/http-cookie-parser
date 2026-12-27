@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 
 _COOKIE_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+_COOKIE_OCTETS = r"\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E"
+_COOKIE_VALUE = re.compile(rf"^(?:[{_COOKIE_OCTETS}]*|\"[{_COOKIE_OCTETS}]*\")$")
 
 
 def parse_set_cookie(line: str) -> dict[str, object]:
@@ -20,6 +22,8 @@ def parse_set_cookie(line: str) -> dict[str, object]:
     value = value.strip()
     if not _COOKIE_NAME.fullmatch(name):
         raise ValueError(f"invalid cookie name {name!r}")
+    if not _COOKIE_VALUE.fullmatch(value):
+        raise ValueError("invalid cookie value")
     attributes: list[dict[str, object]] = []
     for part in parts[1:]:
         part = part.strip()

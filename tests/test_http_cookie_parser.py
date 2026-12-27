@@ -24,7 +24,27 @@ class CookieTests(unittest.TestCase):
         self.assertEqual([attr["value"] for attr in attrs], ["/one", "/two"])
 
     def test_quotes_in_value_preserved(self):
-        self.assertEqual(parse_set_cookie('a="hello world"')["value"], '"hello world"')
+        self.assertEqual(parse_set_cookie('a="hello!world"')["value"], '"hello!world"')
+
+    def test_valid_cookie_value_octets(self):
+        value = "!#$%&'()*+-./0123456789:<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+        self.assertEqual(parse_set_cookie(f"a={value}")["value"], value)
+
+    def test_quoted_cookie_value_with_allowed_octets(self):
+        value = '"hello!#$%&()*+-./:<>?@[]^_`{|}~"'
+        self.assertEqual(parse_set_cookie(f"a={value}")["value"], value)
+
+    def test_invalid_cookie_value_characters_fail(self):
+        for value in ("hello world", "hello,world", 'hello"world', r"hello\world", "café", "line\tbreak"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "invalid cookie value"):
+                    parse_set_cookie(f"a={value}")
+
+    def test_invalid_quoted_cookie_value_characters_fail(self):
+        for value in ('"hello world"', '"hello,world"', '"hello\\world"', '"café"'):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "invalid cookie value"):
+                    parse_set_cookie(f"a={value}")
 
     def test_missing_pair_fails(self):
         with self.assertRaisesRegex(ValueError, "name=value"):
